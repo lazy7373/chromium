@@ -1,4 +1,4 @@
-name: Build LAZY Chromium Android APK
+name: Build LAZYNOX Chromium Android APK
 
 on:
   workflow_dispatch:
@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "chrome/android/chrome_public_apk_tmpl.gni"
+      - "scripts/build-android-apk.sh"
+      - "BUILD_ANDROID.md"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
@@ -17,10 +19,13 @@ concurrency:
 
 jobs:
   build:
-    # Chromium needs substantially more disk/RAM than a standard GitHub-hosted runner.
-    # This requires an enabled GitHub larger runner with at least 200 GB free disk.
+    # A larger Linux runner is required; standard hosted runners lack disk space.
+    # The selected 16-core runner is retained until a smaller runner is verified
+    # to provide at least 180 GB free disk and sufficient memory.
     runs-on: ubuntu-24.04-16-cores
     timeout-minutes: 360
+    env:
+      DEPOT_TOOLS: ${{ runner.temp }}/depot_tools
     steps:
       - name: Check build capacity
         run: |
@@ -34,10 +39,10 @@ jobs:
 
       - name: Install depot_tools
         run: |
-          git clone --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "${RUNNER_TEMP}/depot_tools"
-          echo "${RUNNER_TEMP}/depot_tools" >> "$GITHUB_PATH"
+          git clone --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT_TOOLS"
+          echo "$DEPOT_TOOLS" >> "$GITHUB_PATH"
 
-      - name: Configure Chromium checkout
+      - name: Configure and sync Chromium checkout
         run: |
           mkdir -p "$GITHUB_WORKSPACE/chromium-build"
           cd "$GITHUB_WORKSPACE/chromium-build"
@@ -47,27 +52,15 @@ jobs:
           EOF
           gclient sync --nohooks --shallow
 
-      - name: Install Android build dependencies
+      - name: Build Android ARM64 APK
         run: |
           cd "$GITHUB_WORKSPACE/chromium-build/src"
-          ./build/install-build-deps.sh --android --no-prompt
-
-      - name: Sync hooks
-        run: |
-          cd "$GITHUB_WORKSPACE/chromium-build"
-          gclient runhooks
-
-      - name: Generate Android ARM64 build
-        run: |
-          cd "$GITHUB_WORKSPACE/chromium-build/src"
-          gn gen out/LAZYNOX --args='target_os="android" target_cpu="arm64" is_debug=false is_official_build=false chrome_public_manifest_package="com.cisco.wx2.android" use_stable_package_name=false android_channel="default"'
-          autoninja -C out/LAZYNOX chrome_public_apk
-          find out/LAZYNOX -type f -name "*.apk" -print
+          bash scripts/build-android-apk.sh
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: lazynox-chromium-android-arm64
-          path: chromium-build/src/out/LAZYNOX/apks/*.apk
+          path: chromium-build/src/dist/*.apk
           if-no-files-found: error
           retention-days: 14

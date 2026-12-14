@@ -1,0 +1,70 @@
+name: Build LAZY Chromium Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "chrome/android/chrome_public_apk_tmpl.gni"
+      - ".github/workflows/build-android-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lazynox-chromium-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Chromium needs substantially more disk/RAM than a standard GitHub-hosted runner.
+    # This requires an enabled GitHub larger runner with at least 200 GB free disk.
+    runs-on: ubuntu-24.04-16-cores
+    timeout-minutes: 360
+    steps:
+      - name: Check build capacity
+        run: |
+          set -euxo pipefail
+          df -h /
+          FREE_GB=$(df -BG / | awk 'NR==2 {gsub("G","",$4); print $4}')
+          if [ "$FREE_GB" -lt 180 ]; then
+            echo "::error::Chromium Android build needs at least 180 GB free disk; runner has ${FREE_GB} GB."
+            exit 1
+          fi
+
+      - name: Install depot_tools
+        run: |
+          git clone --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "${RUNNER_TEMP}/depot_tools"
+          echo "${RUNNER_TEMP}/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Configure Chromium checkout
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/chromium-build"
+          cd "$GITHUB_WORKSPACE/chromium-build"
+          gclient config --spec 'solutions = [{"name": "src", "url": "https://github.com/lazy7373/chromium.git", "managed": False}]\ntarget_os = ["android"]'
+          gclient sync --nohooks --shallow
+
+      - name: Install Android build dependencies
+        run: |
+          cd "$GITHUB_WORKSPACE/chromium-build/src"
+          ./build/install-build-deps.sh --android --no-prompt
+
+      - name: Sync hooks
+        run: |
+          cd "$GITHUB_WORKSPACE/chromium-build"
+          gclient runhooks
+
+      - name: Generate Android ARM64 build
+        run: |
+          cd "$GITHUB_WORKSPACE/chromium-build/src"
+          gn gen out/LAZYNOX --args='target_os="android" target_cpu="arm64" is_debug=false is_official_build=false chrome_public_manifest_package="com.cisco.wx2.android" use_stable_package_name=false android_channel="default"'
+          autoninja -C out/LAZYNOX chrome_public_apk
+          find out/LAZYNOX -type f -name "*.apk" -print
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lazynox-chromium-android-arm64
+          path: chromium-build/src/out/LAZYNOX/apks/*.apk
+          if-no-files-found: error
+          retention-days: 14

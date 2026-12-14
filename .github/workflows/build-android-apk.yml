@@ -41,7 +41,10 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/chromium-build"
           cd "$GITHUB_WORKSPACE/chromium-build"
-          gclient config --spec 'solutions = [{"name": "src", "url": "https://github.com/lazy7373/chromium.git", "managed": False}]\ntarget_os = ["android"]'
+          cat > .gclient <<'EOF'
+          solutions = [{"name": "src", "url": "https://github.com/lazy7373/chromium.git", "managed": False}]
+          target_os = ["android"]
+          EOF
           gclient sync --nohooks --shallow
 
       - name: Install Android build dependencies

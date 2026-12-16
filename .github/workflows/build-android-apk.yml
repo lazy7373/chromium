@@ -19,10 +19,9 @@ concurrency:
 
 jobs:
   build:
-    # A larger Linux runner is required; standard hosted runners lack disk space.
-    # The selected 16-core runner is retained until a smaller runner is verified
-    # to provide at least 180 GB free disk and sufficient memory.
-    runs-on: ubuntu-24.04-16-cores
+    # Requires an organization/enterprise larger runner configured with this label.
+    # Standard GitHub-hosted runners do not have enough disk for a Chromium checkout.
+    runs-on: ubuntu-24.04-16core
     timeout-minutes: 360
     env:
       DEPOT_TOOLS: ${{ runner.temp }}/depot_tools
